@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoldGlow Scalper</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07080c;--panel:#11131b;--line:#2a2618;--gold:#f5c451;--text:#f3eee0;--mute:#a09a89;--up:#4fd08a;--down:#ff6b6b}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Sora,system-ui,sans-serif}
+main{max-width:1200px;margin:auto;padding:16px}
+h1{color:var(--gold);font-size:1.3rem;text-shadow:0 0 18px #f5c45188}
+h2{font-size:1rem;margin:0 0 12px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+section,#login{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0}
+#login{max-width:360px;margin:12vh auto}
+.grid{display:grid;gap:14px}
+@media(min-width:700px){.grid{grid-template-columns:1fr 1fr}}
+@media(min-width:1050px){.grid{grid-template-columns:1fr 1fr 1.1fr}#settings{grid-column:3;grid-row:1/span 2}}
+#control{transition:box-shadow .3s,border-color .3s}
+#control.on{border-color:var(--gold);box-shadow:0 0 34px #f5c45155,inset 0 0 30px #f5c45114}
+#balance{font-size:clamp(2.4rem,9vw,3.4rem);font-weight:700;color:var(--gold);text-shadow:0 0 24px #f5c45166;line-height:1.2;overflow-wrap:anywhere}
+.mute{color:var(--mute);margin:4px 0}
+select{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);padding:8px}
+button,input,select{font:inherit;border-radius:10px;min-height:46px}
+button{cursor:pointer;border:1px solid var(--gold);background:transparent;color:var(--gold);padding:8px 16px;font-weight:600}
+button.fill{background:var(--gold);color:#171204;box-shadow:0 0 18px #f5c45166}
+button.kill{border-color:var(--down);color:var(--down)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+input{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);padding:8px 10px}
+input[type=checkbox]{width:22px;min-height:22px;accent-color:var(--gold);vertical-align:middle}
+.buttons{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{font-size:.85rem;color:var(--mute)}
+.wide{grid-column:1/-1}
+ul{list-style:none;margin:0;padding:0;max-height:320px;overflow:auto}
+li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.up{color:var(--up)}.down{color:var(--down)}
+#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:460px;margin:auto;background:#211c0d;border:1px solid var(--gold);border-radius:10px;padding:12px}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--down);border-radius:14px;max-width:340px}
+</style>
+</head>
+<body>
+<main>
+  <div id="login" hidden>
+    <h1>GoldGlow Scalper</h1>
+    <label for="password">Dashboard password</label>
+    <input id="password" type="password" autocomplete="current-password">
+    <p><button class="fill" id="loginBtn">Log in</button></p>
+  </div>
+
+  <div id="app" hidden>
+    <header><h1>GoldGlow Scalper</h1><button id="logout">Log out</button></header>
+    <div class="grid">
+      <section id="control">
+        <h2 id="state">Stopped</h2>
+        <div id="balance">–</div>
+        <p class="mute" id="equity"></p>
+        <p class="mute" id="link"></p>
+        <div class="buttons">
+          <button class="fill" data-cmd="start">Start</button>
+          <button data-cmd="stop">Stop</button>
+          <button class="kill" id="killBtn">Kill</button>
+        </div>
+      </section>
+      <section><h2>Open trades</h2><ul id="positions"></ul></section>
+      <section id="settings">
+        <h2>Settings</h2>
+        <div class="fields" id="fields"></div>
+        <p><button class="fill" id="save">Save settings</button></p>
+      </section>
+      <section><h2>Closed trades</h2><ul id="history"></ul></section>
+    </div>
+  </div>
+  <div id="msg" role="status" hidden></div>
+  <dialog id="confirm">
+    <p>Kill closes all of the bot’s open trades and stops it.</p>
+    <button class="kill" id="yes">Kill bot</button>
+    <button id="no">Cancel</button>
+  </dialog>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const LABELS = {lots:'Lot size',takeProfit:'Take profit (pips)',stopLoss:'Stop loss (pips)',maxSpread:'Max spread (pips)',balance1:'1 trade up to ($)',balance2:'2 trades up to ($)',maxTrades:'Max trades above that',dailyLosses:'Daily loss limit',fastEMA:'Fast EMA',slowEMA:'Slow EMA',trendEMA:'H1 trend EMA'};
+let token = sessionStorage.getItem('token'), filled = false, timer;
+
+for (const [key, text] of Object.entries(LABELS)) {
+  const label = document.createElement('label');
+  const input = document.createElement('input');
+  input.type = 'number'; input.step = 'any'; input.id = key;
+  label.append(text, input);
+  $('fields').append(label);
+}
+const trend = document.createElement('label');
+trend.className = 'wide';
+trend.innerHTML = '<input type="checkbox" id="useTrend"> Trade only with the H1 trend';
+$('fields').append(trend);
+const mode = document.createElement('label');
+mode.className = 'wide';
+mode.innerHTML = 'Strategy<select id="strategy"><option value="1">EMA crossover</option><option value="2">Hourly bias (instant)</option><option value="3">Burst (several trades together)</option></select>';
+$('fields').prepend(mode);
+
+function say(text) {
+  $('msg').textContent = text; $('msg').hidden = false;
+  clearTimeout(timer); timer = setTimeout(() => $('msg').hidden = true, 4000);
+}
+function show() { $('app').hidden = !token; $('login').hidden = !!token; }
+function logout() { token = null; filled = false; sessionStorage.clear(); show(); }
+
+async function api(url, method = 'GET', body) {
+  const res = await fetch(url, {
+    method,
+    headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + token},
+    body: body && JSON.stringify(body)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && url !== '/api/login') logout();
+  if (!res.ok) throw new Error(data.error || 'Request failed. Try again.');
+  return data;
+}
+
+function list(id, rows, empty) {
+  $(id).replaceChildren(...(rows.length ? rows : [[empty]]).map(([text, profit]) => {
+    const li = document.createElement('li');
+    const a = document.createElement('span'); a.textContent = text; li.append(a);
+    if (Number.isFinite(profit)) {
+      const b = document.createElement('span');
+      b.className = profit < 0 ? 'down' : 'up';
+      b.textContent = (profit < 0 ? '−$' : '+$') + Math.abs(profit).toFixed(2);
+      li.append(b);
+    }
+    return li;
+  }));
+}
+
+async function refresh() {
+  if (!token) return;
+  try {
+    const s = await api('/api/status');
+    $('control').classList.toggle('on', s.running);
+    $('state').textContent = s.killPending ? 'Kill waiting for MT5' : s.running ? 'Running' : 'Stopped';
+    $('balance').textContent = Number.isFinite(s.balance) ? '$' + s.balance.toFixed(2) : '–';
+    $('equity').textContent = Number.isFinite(s.equity) ? 'Equity $' + s.equity.toFixed(2) : '';
+    $('link').textContent = s.online ? 'MT5 connected' : 'MT5 not connected. Commands apply when it connects.';
+    list('positions', (s.positions || []).map(p => [`${p.side} ${p.lots} at ${p.price}`, p.profit]), 'No open trades');
+    list('history', s.history.map(t => [`${t.side} ${new Date(t.time * 1000).toLocaleString()}`, t.profit]), 'No closed trades yet');
+    if (!filled) {
+      for (const key in LABELS) $(key).value = s.settings[key];
+      $('useTrend').checked = s.settings.useTrend;
+      $('strategy').value = s.settings.strategy;
+      filled = true;
+    }
+  } catch (e) { say(e.message); }
+}
+
+async function command(name) {
+  try { await api('/api/command/' + name, 'POST'); say({start:'Bot started',stop:'Bot stopped',kill:'Kill sent'}[name]); refresh(); }
+  catch (e) { say(e.message); }
+}
+
+$('loginBtn').onclick = async () => {
+  try {
+    token = (await api('/api/login', 'POST', {password: $('password').value})).token;
+    sessionStorage.setItem('token', token);
+    $('password').value = ''; show(); refresh();
+  } catch (e) { say(e.message); }
+};
+$('password').onkeydown = (e) => { if (e.key === 'Enter') $('loginBtn').click(); };
+$('logout').onclick = logout;
+document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => command(b.dataset.cmd));
+$('killBtn').onclick = () => $('confirm').showModal();
+$('no').onclick = () => $('confirm').close();
+$('yes').onclick = () => { $('confirm').close(); command('kill'); };
+$('save').onclick = async () => {
+  const body = {useTrend: $('useTrend').checked, strategy: Number($('strategy').value)};
+  for (const key in LABELS) body[key] = $(key).value === '' ? null : Number($(key).value);
+  try { await api('/api/settings', 'PUT', body); say('Settings saved'); }
+  catch (e) { say(e.message); }
+};
+show(); refresh(); setInterval(refresh, 5000);
+</script>
+</body>
+</html>

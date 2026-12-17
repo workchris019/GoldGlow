@@ -1,0 +1,29 @@
+{
+  "name": "goldglow",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "nodemon server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/forextradingxm10-ux/goldglow.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/forextradingxm10-ux/goldglow/issues"
+  },
+  "homepage": "https://github.com/forextradingxm10-ux/goldglow#readme",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mongodb": "^7.10.0",
+    "mongoose": "^9.13.4",
+    "nodemon": "^3.1.14"
+  }
+}
