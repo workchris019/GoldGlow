@@ -168,6 +168,6 @@ app.post('/api/ea/sync', async (req, res) => {
     { upsert: true }
   );
   cache = await getBot();
-  const port = process.env.PORT || 5000;
+  const port = process.env.PORT || 80;
   app.listen(port, () => console.log(`GoldGlow running on port ${port}`));
 })().catch((err) => { console.error(err.message); process.exit(1); });
